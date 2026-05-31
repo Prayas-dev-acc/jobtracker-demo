@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JobTracker — Quoted vs Actual</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#ffffff;--bg2:#f5f5f4;--bg3:#f1efe8;
+    --text:#1a1a1a;--text2:#6b7280;--text3:#9ca3af;
+    --border:rgba(0,0,0,0.12);--border2:rgba(0,0,0,0.2);
+    --radius:8px;--radius-lg:12px;
+    --green-bg:#eaf3de;--green-text:#3b6d11;
+    --red-bg:#fcebeb;--red-text:#a32d2d;
+    --blue-light:#b5d4f4;
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#1c1c1c;--bg2:#252525;--bg3:#2a2a2a;
+      --text:#f0f0f0;--text2:#9ca3af;--text3:#6b7280;
+      --border:rgba(255,255,255,0.12);--border2:rgba(255,255,255,0.2);
+      --green-bg:#1a2e0a;--green-text:#86c860;
+      --red-bg:#2e0a0a;--red-text:#f87171;
+    }
+  }
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg3);color:var(--text);min-height:100vh}
+  .container{max-width:900px;margin:0 auto;padding:2rem 1.5rem}
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
+  .brand{font-size:13px;font-weight:600;color:var(--text2);letter-spacing:.1em;text-transform:uppercase}
+  .tabs{display:flex;gap:2px;background:var(--bg2);border-radius:var(--radius);padding:3px;border:0.5px solid var(--border)}
+  .tab{padding:6px 16px;font-size:13px;border:none;background:transparent;border-radius:6px;cursor:pointer;color:var(--text2);transition:all .15s}
+  .tab.active{background:var(--bg);color:var(--text);font-weight:500;border:0.5px solid var(--border)}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:1.5rem}
+  @media(max-width:600px){.metrics{grid-template-columns:repeat(2,1fr)}}
+  .metric{background:var(--bg2);border-radius:var(--radius);padding:14px 16px;border:0.5px solid var(--border)}
+  .metric-label{font-size:12px;color:var(--text2);margin-bottom:6px}
+  .metric-val{font-size:22px;font-weight:500}
+  .metric-val.neg{color:var(--red-text)}
+  .metric-val.pos{color:var(--green-text)}
+  .section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .section-title{font-size:14px;font-weight:500}
+  .btn{padding:7px 14px;font-size:13px;border:0.5px solid var(--border2);background:var(--bg);border-radius:var(--radius);cursor:pointer;color:var(--text);display:inline-flex;align-items:center;gap:6px;transition:all .15s}
+  .btn:hover{background:var(--bg2)}
+  .btn.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .btn.primary:hover{opacity:.85}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .card{background:var(--bg);border:0.5px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;padding:9px 14px;color:var(--text2);font-weight:400;font-size:12px;border-bottom:0.5px solid var(--border);background:var(--bg2)}
+  td{padding:11px 14px;border-bottom:0.5px solid var(--border);color:var(--text)}
+  tr:last-child td{border-bottom:none}
+  tr.clickable:hover td{background:var(--bg2);cursor:pointer}
+  .badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:11px;font-weight:500}
+  .badge.profit{background:var(--green-bg);color:var(--green-text)}
+  .badge.loss{background:var(--red-bg);color:var(--red-text)}
+  .badge.pending{background:var(--bg3);color:var(--text2)}
+  .var-pos{color:var(--green-text);font-weight:500}
+  .var-neg{color:var(--red-text);font-weight:500}
+  .panel{background:var(--bg);border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:1.25rem;margin-bottom:1rem}
+  .panel-title{font-size:11px;font-weight:600;color:var(--text2);margin-bottom:14px;text-transform:uppercase;letter-spacing:.08em}
+  .cost-grid{display:grid;grid-template-columns:1fr 110px 110px 100px;gap:8px;align-items:center;padding:9px 0;border-bottom:0.5px solid var(--border)}
+  .cost-grid:last-child{border-bottom:none}
+  .cost-val{font-size:13px;text-align:right}
+  .cost-head{font-size:11px;color:var(--text2);text-align:right}
+  .bar-wrap{height:5px;background:var(--bg3);border-radius:3px;overflow:hidden;margin-top:5px}
+  .bar-fill{height:100%;border-radius:3px;transition:width .4s}
+  .summary-box{border-radius:var(--radius);padding:14px 18px;margin-bottom:1rem;display:flex;justify-content:space-between;align-items:center}
+  .summary-box.loss{background:var(--red-bg)}
+  .summary-box.profit{background:var(--green-bg)}
+  .s-label{font-size:11px;color:var(--text2);margin-bottom:3px}
+  .s-main{font-size:24px;font-weight:500}
+  .summary-box.profit .s-main{color:var(--green-text)}
+  .summary-box.loss .s-main{color:var(--red-text)}
+  .detail-back{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--text2);cursor:pointer;margin-bottom:1rem;background:none;border:none;padding:0}
+  .detail-back:hover{color:var(--text)}
+  .detail-title{font-size:20px;font-weight:500;margin-bottom:3px}
+  .detail-sub{font-size:13px;color:var(--text2);margin-bottom:1.25rem}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:100;padding:1rem}
+  .modal{background:var(--bg);border-radius:var(--radius-lg);padding:1.5rem;width:520px;max-width:100%;border:0.5px solid var(--border2)}
+  .modal-title{font-size:16px;font-weight:500;margin-bottom:1.25rem}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--text2);margin-bottom:5px}
+  .field input{width:100%;padding:8px 10px;font-size:13px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--bg);color:var(--text);outline:none}
+  .field input:focus{border-color:var(--text2)}
+  .field-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .modal-footer{display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem}
+  .hidden{display:none!important}
+  .empty{text-align:center;padding:2.5rem;color:var(--text2);font-size:13px}
+  .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--text);color:var(--bg);padding:10px 16px;border-radius:var(--radius);font-size:13px;z-index:200;opacity:0;transition:opacity .25s;pointer-events:none}
+  .toast.show{opacity:1}
+  .h-bar-row{display:grid;grid-template-columns:100px 1fr 75px;gap:12px;align-items:center;font-size:12px;margin-bottom:10px}
+  .h-bar-track{height:7px;background:var(--bg3);border-radius:4px;position:relative;overflow:hidden}
+  .h-bar-q{height:100%;background:var(--blue-light);border-radius:4px;position:absolute;top:0;left:0}
+  .h-bar-a{height:100%;border-radius:4px;position:absolute;top:0;left:0}
+  .legend{display:flex;gap:16px;margin-top:14px;font-size:11px;color:var(--text2)}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .legend-dot{width:10px;height:7px;border-radius:2px;display:inline-block}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="topbar">
+    <span class="brand">JobTracker</span>
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('jobs')">Jobs</button>
+      <button class="tab" onclick="switchTab('dashboard')">Dashboard</button>
+    </div>
+  </div>
+
+  <!-- JOBS VIEW -->
+  <div id="view-jobs">
+    <div class="metrics" id="summary-metrics">
+      <div class="metric"><div class="metric-label">Total jobs</div><div class="metric-val" id="m-total">—</div></div>
+      <div class="metric"><div class="metric-label">Completed</div><div class="metric-val" id="m-completed">—</div></div>
+      <div class="metric"><div class="metric-label">Total variance</div><div class="metric-val" id="m-variance">—</div></div>
+      <div class="metric"><div class="metric-label">Jobs over budget</div><div class="metric-val" id="m-over">—</div></div>
+    </div>
+    <div class="section-head">
+      <span class="section-title">All jobs</span>
+      <button class="btn primary" onclick="openNewJob()"><i class="ti ti-plus"></i> New job</button>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Job</th><th>Type</th><th>Quoted</th><th>Actual</th><th>Variance</th><th>Status</th></tr></thead>
+        <tbody id="jobs-tbody"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- DETAIL VIEW -->
+  <div id="view-detail" class="hidden">
+    <button class="detail-back" onclick="backToJobs()"><i class="ti ti-arrow-left"></i> All jobs</button>
+    <div id="detail-content"></div>
+  </div>
+
+  <!-- DASHBOARD VIEW -->
+  <div id="view-dashboard" class="hidden">
+    <div class="metrics">
+      <div class="metric"><div class="metric-label">Total quoted</div><div class="metric-val" id="d-quoted">—</div></div>
+      <div class="metric"><div class="metric-label">Total actual</div><div class="metric-val" id="d-actual">—</div></div>
+      <div class="metric"><div class="metric-label">Net variance</div><div class="metric-val" id="d-variance">—</div></div>
+      <div class="metric"><div class="metric-label">Avg / job</div><div class="metric-val" id="d-avg">—</div></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Quoted vs actual — all jobs</div>
+      <div id="dash-chart"></div>
+      <div class="legend">
+        <span><span class="legend-dot" style="background:#b5d4f4"></span>Quoted</span>
+        <span><span class="legend-dot" style="background:#e24b4a"></span>Actual (over)</span>
+        <span><span class="legend-dot" style="background:#639922"></span>Actual (under)</span>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Average variance by cost category</div>
+      <div id="dash-breakdown"></div>
+    </div>
+  </div>
+</div>
+
+<!-- NEW JOB MODAL -->
+<div id="modal-new" class="modal-overlay hidden" onclick="if(event.target===this)closeModal()">
+  <div class="modal">
+    <div class="modal-title">New job</div>
+    <div class="field"><label>Job name</label><input id="f-name" placeholder="e.g. 14 Oak Street — Heat pump install"></div>
+    <div class="field"><label>Measure type</label><input id="f-type" placeholder="e.g. Air source heat pump"></div>
+    <div style="font-size:12px;color:var(--text2);font-weight:500;margin-bottom:10px">Quoted costs (£)</div>
+    <div class="field-row">
+      <div class="field"><label>Materials</label><input id="f-qm" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Labour</label><input id="f-ql" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Subcontractor</label><input id="f-qs" type="number" min="0" placeholder="0"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" id="btn-save-job" onclick="saveJob()">Create job</button>
+    </div>
+  </div>
+</div>
+
+<!-- ACTUAL COSTS MODAL -->
+<div id="modal-actual" class="modal-overlay hidden" onclick="if(event.target===this)closeActualModal()">
+  <div class="modal">
+    <div class="modal-title">Enter actual costs</div>
+    <div style="font-size:12px;color:var(--text2);font-weight:500;margin-bottom:10px">Actual costs (£)</div>
+    <div class="field-row">
+      <div class="field"><label>Materials</label><input id="a-m" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Labour</label><input id="a-l" type="number" min="0" placeholder="0"></div>
+      <div class="field"><label>Subcontractor</label><input id="a-s" type="number" min="0" placeholder="0"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeActualModal()">Cancel</button>
+      <button class="btn primary" id="btn-save-actual" onclick="saveActual()">Save actuals</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SB_URL = 'https://ddlnuwbohjngjqocxdil.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkbG51d2JvaGpuZ2pxb2N4ZGlsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAyNDc4NTIsImV4cCI6MjA5NTgyMzg1Mn0.LHkXLJd4-uakVm1v6rW8P8_4SXMAEDFh3GYTm9spAqE';
+const H = {'Content-Type':'application/json','apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY};
+
+let jobs = [];
+let editingActualId = null;
+
+const fmt = n => '£' + Math.round(n).toLocaleString('en-GB');
+const tq = j => (j.quoted.m||0)+(j.quoted.l||0)+(j.quoted.s||0);
+const ta = j => j.actual ? (j.actual.m||0)+(j.actual.l||0)+(j.actual.s||0) : null;
+const vr = j => { const a=ta(j); return a!==null ? a-tq(j) : null; };
+
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+async function loadJobs(){
+  try{
+    const r = await fetch(SB_URL+'/rest/v1/jobs?select=*&order=id.asc',{headers:H});
+    if(!r.ok) throw new Error(await r.text());
+    jobs = await r.json();
+    renderMetrics(); renderTable();
+  }catch(e){
+    document.getElementById('jobs-tbody').innerHTML='<tr><td colspan="6" class="empty" style="color:#a32d2d">Could not load jobs. Check Supabase table exists and RLS is off.</td></tr>';
+  }
+}
+
+function renderMetrics(){
+  const done=jobs.filter(j=>j.actual);
+  const tvq=done.reduce((s,j)=>s+tq(j),0);
+  const tva=done.reduce((s,j)=>s+ta(j),0);
+  const tv=tva-tvq;
+  const over=done.filter(j=>ta(j)>tq(j)).length;
+  document.getElementById('m-total').textContent=jobs.length;
+  document.getElementById('m-completed').textContent=done.length;
+  const vm=document.getElementById('m-variance');
+  vm.textContent=(tv>=0?'+':'')+fmt(tv);
+  vm.className='metric-val '+(tv>0?'neg':'pos');
+  const om=document.getElementById('m-over');
+  om.textContent=over;
+  om.className='metric-val '+(over>0?'neg':'');
+}
+
+function renderTable(){
+  const tb=document.getElementById('jobs-tbody');
+  if(!jobs.length){tb.innerHTML='<tr><td colspan="6" class="empty">No jobs yet — create your first one.</td></tr>';return;}
+  tb.innerHTML=jobs.map(j=>{
+    const q=tq(j),a=ta(j),v=vr(j);
+    const vs=v!==null?`<span class="${v>0?'var-neg':'var-pos'}">${v>=0?'+':''}${fmt(v)}</span>`:'<span style="color:var(--text2)">—</span>';
+    const badge=a===null?'<span class="badge pending">Pending</span>':v>0?'<span class="badge loss">Over budget</span>':'<span class="badge profit">On track</span>';
+    return `<tr class="clickable" onclick="viewDetail(${j.id})">
+      <td style="font-weight:500">${j.name}</td>
+      <td style="color:var(--text2)">${j.type}</td>
+      <td>${fmt(q)}</td>
+      <td>${a!==null?fmt(a):'<span style="color:var(--text2)">—</span>'}</td>
+      <td>${vs}</td><td>${badge}</td>
+    </tr>`;
+  }).join('');
+}
+
+function viewDetail(id){
+  const j=jobs.find(x=>x.id===id);
+  const q=tq(j),a=ta(j),v=vr(j),has=a!==null;
+  const rows=[
+    {label:'Materials',qv:j.quoted.m||0,av:has?j.actual.m||0:null},
+    {label:'Labour',qv:j.quoted.l||0,av:has?j.actual.l||0:null},
+    {label:'Subcontractor',qv:j.quoted.s||0,av:has?j.actual.s||0:null},
+  ];
+  const varRows=rows.map(r=>{
+    const dv=r.av!==null?r.av-r.qv:null;
+    const mx=Math.max(r.qv,r.av||r.qv,1);
+    const qw=(r.qv/mx*100).toFixed(1);
+    const aw=r.av?(r.av/mx*100).toFixed(1):0;
+    const ac=dv!==null?(dv>0?'#e24b4a':'#639922'):'#888';
+    return `<div class="cost-grid">
+      <span style="font-size:13px">${r.label}</span>
+      <span class="cost-val">${fmt(r.qv)}</span>
+      <span class="cost-val">${r.av!==null?fmt(r.av):'—'}</span>
+      <span class="cost-val ${dv!==null?(dv>0?'var-neg':'var-pos'):''}">${dv!==null?(dv>=0?'+':'')+fmt(dv):'—'}</span>
+    </div>
+    <div style="padding:0 0 4px;display:grid;grid-template-columns:1fr 110px 110px 100px;gap:8px">
+      <div>
+        <div class="bar-wrap"><div class="bar-fill" style="width:${qw}%;background:#b5d4f4"></div></div>
+        ${r.av!==null?`<div class="bar-wrap" style="margin-top:3px"><div class="bar-fill" style="width:${aw}%;background:${ac}"></div></div>`:''}
+      </div>
+    </div>`;
+  }).join('');
+
+  const pv=a?Math.abs(((a-q)/q*100)).toFixed(1):0;
+  const sb=has?`<div class="summary-box ${v<=0?'profit':'loss'}">
+    <div><div class="s-label">Total variance</div><div class="s-main">${v>=0?'+':''}${fmt(v)}</div></div>
+    <div style="font-size:13px;color:${v>0?'var(--red-text)':'var(--green-text)'}">${pv}% ${v>0?'over':'under'} budget</div>
+  </div>`:'';
+
+  document.getElementById('detail-content').innerHTML=`
+    <div class="detail-title">${j.name}</div>
+    <div class="detail-sub">${j.type}</div>
+    ${sb}
+    <div class="panel">
+      <div class="panel-title">Cost breakdown</div>
+      <div style="display:grid;grid-template-columns:1fr 110px 110px 100px;gap:8px;padding:0 0 6px">
+        <span style="font-size:11px;color:var(--text2)">Category</span>
+        <span class="cost-head">Quoted</span><span class="cost-head">Actual</span><span class="cost-head">Variance</span>
+      </div>
+      ${varRows}
+      <div style="border-top:0.5px solid var(--border2);margin-top:8px;padding-top:10px;display:grid;grid-template-columns:1fr 110px 110px 100px;gap:8px">
+        <span style="font-size:13px;font-weight:500">Total</span>
+        <span class="cost-val" style="font-weight:500">${fmt(q)}</span>
+        <span class="cost-val" style="font-weight:500">${has?fmt(a):'—'}</span>
+        <span class="cost-val ${v!==null?(v>0?'var-neg':'var-pos'):''}" style="font-weight:500">${v!==null?(v>=0?'+':'')+fmt(v):'—'}</span>
+      </div>
+    </div>
+    <button class="btn ${has?'':'primary'}" onclick="openActualModal(${j.id})">
+      <i class="ti ti-edit"></i> ${has?'Edit actual costs':'Enter actual costs'}
+    </button>`;
+
+  document.getElementById('view-jobs').classList.add('hidden');
+  document.getElementById('view-detail').classList.remove('hidden');
+}
+
+function backToJobs(){
+  document.getElementById('view-detail').classList.add('hidden');
+  document.getElementById('view-jobs').classList.remove('hidden');
+}
+
+function renderDashboard(){
+  const done=jobs.filter(j=>j.actual);
+  const tvq=done.reduce((s,j)=>s+tq(j),0);
+  const tva=done.reduce((s,j)=>s+ta(j),0);
+  const tv=tva-tvq, avg=done.length?tv/done.length:0;
+  document.getElementById('d-quoted').textContent=fmt(tvq);
+  const dv=document.getElementById('d-variance');
+  dv.textContent=(tv>=0?'+':'')+fmt(tv); dv.className='metric-val '+(tv>0?'neg':'pos');
+  document.getElementById('d-actual').textContent=fmt(tva);
+  const da=document.getElementById('d-avg');
+  da.textContent=(avg>=0?'+':'')+fmt(avg); da.className='metric-val '+(avg>0?'neg':'pos');
+
+  const mx=jobs.reduce((m,j)=>Math.max(m,tq(j),ta(j)||0),1);
+  document.getElementById('dash-chart').innerHTML=jobs.map(j=>{
+    const q=tq(j),a=ta(j),v=vr(j);
+    const qw=(q/mx*100).toFixed(1), aw=a?(a/mx*100).toFixed(1):0;
+    const ac=v!==null?(v>0?'#e24b4a':'#639922'):'#888';
+    const sn=j.name.split('—')[0].trim();
+    return `<div class="h-bar-row">
+      <span style="color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${j.name}">${sn}</span>
+      <div>
+        <div class="h-bar-track"><div class="h-bar-q" style="width:${qw}%"></div></div>
+        ${a?`<div class="h-bar-track" style="margin-top:3px"><div class="h-bar-a" style="width:${aw}%;background:${ac}"></div></div>`:''}
+      </div>
+      <span style="text-align:right;color:var(--text2)">${fmt(q)}</span>
+    </div>`;
+  }).join('');
+
+  const cats=['Materials','Labour','Subcontractor'],keys=['m','l','s'];
+  document.getElementById('dash-breakdown').innerHTML=done.length?
+    `<div style="display:grid;grid-template-columns:1fr 110px 110px 100px;gap:8px;padding:0 0 6px">
+      <span style="font-size:11px;color:var(--text2)">Category</span>
+      <span class="cost-head">Avg quoted</span><span class="cost-head">Avg actual</span><span class="cost-head">Avg variance</span>
+    </div>`+
+    cats.map((c,i)=>{
+      const aq=done.reduce((s,j)=>s+(j.quoted[keys[i]]||0),0)/done.length;
+      const aa=done.reduce((s,j)=>s+(j.actual[keys[i]]||0),0)/done.length;
+      const dv=aa-aq;
+      return `<div class="cost-grid">
+        <span style="font-size:13px">${c}</span>
+        <span class="cost-val">${fmt(aq)}</span>
+        <span class="cost-val">${fmt(aa)}</span>
+        <span class="cost-val ${dv>0?'var-neg':'var-pos'}">${dv>=0?'+':''}${fmt(dv)}</span>
+      </div>`;
+    }).join('')
+  :'<p style="font-size:13px;color:var(--text2);padding:8px 0">No completed jobs yet.</p>';
+}
+
+function switchTab(t){
+  document.querySelectorAll('.tab').forEach((el,i)=>el.classList.toggle('active',['jobs','dashboard'][i]===t));
+  ['jobs','dashboard'].forEach(v=>document.getElementById('view-'+v).classList.toggle('hidden',v!==t));
+  document.getElementById('view-detail').classList.add('hidden');
+  if(t==='dashboard') renderDashboard();
+}
+
+function openNewJob(){document.getElementById('modal-new').classList.remove('hidden')}
+function closeModal(){document.getElementById('modal-new').classList.add('hidden')}
+
+async function saveJob(){
+  const name=document.getElementById('f-name').value.trim();
+  if(!name){document.getElementById('f-name').focus();return;}
+  const btn=document.getElementById('btn-save-job');
+  btn.disabled=true; btn.textContent='Saving...';
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/jobs',{
+      method:'POST',
+      headers:{...H,'Prefer':'return=representation'},
+      body:JSON.stringify({
+        name,
+        type:document.getElementById('f-type').value.trim()||'General',
+        quoted:{m:parseFloat(document.getElementById('f-qm').value)||0,l:parseFloat(document.getElementById('f-ql').value)||0,s:parseFloat(document.getElementById('f-qs').value)||0},
+        actual:null
+      })
+    });
+    if(!r.ok) throw new Error(await r.text());
+    const [nj]=await r.json();
+    jobs.push(nj);
+    closeModal();
+    ['f-name','f-type','f-qm','f-ql','f-qs'].forEach(id=>document.getElementById(id).value='');
+    renderMetrics(); renderTable();
+    toast('Job created');
+  }catch(e){toast('Error: '+e.message);}
+  btn.disabled=false; btn.innerHTML='Create job';
+}
+
+function openActualModal(id){
+  editingActualId=id;
+  const j=jobs.find(x=>x.id===id);
+  ['a-m','a-l','a-s'].forEach(id=>document.getElementById(id).value='');
+  if(j.actual){
+    document.getElementById('a-m').value=j.actual.m||0;
+    document.getElementById('a-l').value=j.actual.l||0;
+    document.getElementById('a-s').value=j.actual.s||0;
+  }
+  document.getElementById('modal-actual').classList.remove('hidden');
+}
+function closeActualModal(){document.getElementById('modal-actual').classList.add('hidden');editingActualId=null;}
+
+async function saveActual(){
+  const btn=document.getElementById('btn-save-actual');
+  btn.disabled=true; btn.textContent='Saving...';
+  const actual={m:parseFloat(document.getElementById('a-m').value)||0,l:parseFloat(document.getElementById('a-l').value)||0,s:parseFloat(document.getElementById('a-s').value)||0};
+  try{
+    const r=await fetch(SB_URL+'/rest/v1/jobs?id=eq.'+editingActualId,{
+      method:'PATCH',
+      headers:{...H,'Prefer':'return=representation'},
+      body:JSON.stringify({actual})
+    });
+    if(!r.ok) throw new Error(await r.text());
+    jobs.find(x=>x.id===editingActualId).actual=actual;
+    closeActualModal();
+    renderMetrics(); renderTable();
+    viewDetail(editingActualId);
+    toast('Actuals saved');
+  }catch(e){toast('Error: '+e.message);}
+  btn.disabled=false; btn.textContent='Save actuals';
+}
+
+loadJobs();
+</script>
+</body>
+</html>
